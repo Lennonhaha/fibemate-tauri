@@ -28,6 +28,16 @@ All notable changes to this project are documented here.
   markup 中；该用例在修复前的代码上失败（`the login prompt has no username slot`），修复后 8/8 通过。
   已发布的桌面版（v3.3.14，2026-11-25）不含此修复，Release 页面已加醒目警告；下一次 nightly 起带上。
 
+## [3.3.21] - 2026-11-28
+
+### Fixed
+- Device identity now lives outside the WebView2 profile: the per-account id is
+  mirrored into `device_identities.json` in the app data directory (next to the
+  encrypted key store) and restored at startup, so a reinstall no longer mints a
+  new id. That was the root cause of one device row per install and of `isRead`
+  staying false while orphan rows existed (fibemate-tauri#127).
+- The client logs once when it has to mint an id instead of doing it silently.
+
 ## [3.3.20] - 2026-11-28
 
 ### Fixed
