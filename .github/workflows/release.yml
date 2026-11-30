@@ -296,11 +296,37 @@ jobs:
           done
           ls -l rel
 
-      - name: Create GitHub Release + upload assets
+      - name: Publish the GitHub Release idempotently
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # A tag push re-enters this job after the release already exists (v3.3.20
+          # failed here with "a release with the same tag name already exists").
+          # Treat an existing release as the destination and only fill in what is
+          # missing. Published assets are never overwritten: a rebuild that changes
+          # a binary must cut a new tag, otherwise the asset and its attestation
+          # can diverge while both still look valid.
+          if gh release view "$RELEASE_TAG" --json isDraft,assets >/dev/null 2>&1; then
+            echo "release $RELEASE_TAG already exists; completing it in place"
+            is_draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')
+            if [ "${{ inputs.draft }}" = "true" ] && [ "$is_draft" != "true" ]; then
+              echo "::error::$RELEASE_TAG is already published; refusing to pretend this run created a draft"
+              exit 1
+            fi
+            gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > existing-assets.txt
+            for f in rel/*; do
+              [ -f "$f" ] || continue
+              name=$(basename "$f")
+              if grep -Fxq "$name" existing-assets.txt; then
+                echo "asset $name already present; leaving it untouched"
+              else
+                echo "uploading missing asset $name"
+                gh release upload "$RELEASE_TAG" "$f"
+              fi
+            done
+            exit 0
+          fi
           args=("$RELEASE_TAG" rel/* --title "FIBEMATE $RELEASE_TAG" --generate-notes)
           if [ "${{ inputs.prerelease }}" = "true" ]; then
             args+=(--prerelease)
