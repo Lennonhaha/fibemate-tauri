@@ -13,7 +13,9 @@
 //   - release-check must not read RELEASE_TRAIN_FROZEN;
 //   - publish may run while frozen only for draft=true;
 //   - release-train may invoke release.yml for a draft while frozen;
-//   - promotion stays blocked while frozen.
+//   - promotion stays blocked while frozen;
+//   - publish completes an existing release instead of failing on create, and
+//     never overwrites a published asset.
 //
 // Usage: node scripts/check-release-freeze-contract.cjs [--self-test]
 // Exit codes: 0 contract holds, 1 violation, 2 usage or read error.
@@ -70,6 +72,18 @@ function validate(docs) {
     errors.push('release.yml: job publish not found');
   } else if (norm(conditionOf(publish)) !== norm(EXPECTED_PUBLISH)) {
     errors.push(`release.yml: publish condition is ${JSON.stringify(conditionOf(publish))}; expected ${JSON.stringify(EXPECTED_PUBLISH)}`);
+  }
+
+  if (publish) {
+    if (!publish.includes('already exists; completing it in place')) {
+      errors.push('release.yml: publish does not recognise an existing release; a tag push would fail on create');
+    }
+    if (!publish.includes('gh release upload "$RELEASE_TAG"')) {
+      errors.push('release.yml: publish does not fill missing assets on an existing release');
+    }
+    if (publish.includes('--clobber')) {
+      errors.push('release.yml: publish can overwrite assets; published bytes must stay immutable');
+    }
   }
 
   if (!trainRelease) {
@@ -148,6 +162,28 @@ function selfTest() {
     'regression: promoting while frozen is rejected',
     { ...docs, promote: docs.promote.replace(EXPECTED_PROMOTE, '${{ true }}') },
     'promotion is no longer blocked'
+  );
+  expectFail(
+    'regression: unconditional create on an existing release is rejected',
+    {
+      ...docs,
+      release: docs.release.replace(
+        'echo "release $RELEASE_TAG already exists; completing it in place"',
+        'echo "creating the release"'
+      ),
+    },
+    'does not recognise an existing release'
+  );
+  expectFail(
+    'regression: overwriting published assets is rejected',
+    {
+      ...docs,
+      release: docs.release.replace(
+        'gh release upload "$RELEASE_TAG" "$f"',
+        'gh release upload "$RELEASE_TAG" "$f" --clobber'
+      ),
+    },
+    'published bytes must stay immutable'
   );
 
   console.log(fails === 0 ? `SELF-TEST OK (${total}/${total})` : `SELF-TEST FAILED (${fails}/${total})`);
