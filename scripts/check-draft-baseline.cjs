@@ -20,10 +20,17 @@
 //   node scripts/check-draft-baseline.cjs --tag v3.3.16 --main-sha <sha>   # test override
 //   node scripts/check-draft-baseline.cjs --self-test
 //
+// For tests, CHECK_DRAFT_BASELINE_FIXTURE=<json> replaces `gh` I/O with a fixture
+// table (endpoint -> {status, body}); --self-test uses it to exercise the real CLI
+// exit codes without touching the network.
+//
 // Exit codes: 0 aligned, 1 gate failure (named), 2 usage or API error.
 'use strict';
 
-const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync, spawnSync } = require('child_process');
 
 const EXIT_OK = 0;
 const EXIT_GATE = 1;
@@ -36,7 +43,18 @@ const CODES = {
   TARGET_UNRESOLVED: 'TARGET_UNRESOLVED',
   STALE: 'STALE_DRAFT',
   MAIN_UNRESOLVED: 'MAIN_UNRESOLVED',
+  TAG_MISMATCH: 'TAG_MISMATCH',
+  RELEASE_NOT_FOUND: 'RELEASE_NOT_FOUND',
 };
+
+class GateError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'GateError';
+    this.code = code;
+    this.exitCode = EXIT_GATE;
+  }
+}
 
 function isSha(s) {
   return typeof s === 'string' && /^[0-9a-f]{7,40}$/i.test(s);
@@ -92,7 +110,24 @@ function classify(input) {
   };
 }
 
+const FIXTURE_ENV = 'CHECK_DRAFT_BASELINE_FIXTURE';
+
+/**
+ * Test-only I/O shim: the fixture maps an endpoint (args[1]) to {status, body}.
+ * It exists so the self-test can drive the real CLI without network or credentials.
+ */
+function ghFromFixture(file, args) {
+  const table = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const endpoint = args[1];
+  const entry = table[endpoint];
+  if (!entry) throw new Error(`fixture has no entry for ${endpoint}`);
+  if (entry.status !== 200) throw new Error(`gh: HTTP ${entry.status} (fixture)`);
+  return typeof entry.body === 'string' ? entry.body : JSON.stringify(entry.body);
+}
+
 function gh(args) {
+  const fixturePath = process.env[FIXTURE_ENV];
+  if (fixturePath) return ghFromFixture(fixturePath, args);
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
@@ -109,29 +144,49 @@ function resolveRef(repo, ref) {
   }
 }
 
-function readRelease(repo, { tag, releaseId }) {
+function readRelease(repo, { tag, releaseId }, ghFn = gh) {
   const endpoint = releaseId
     ? `repos/${repo}/releases/${releaseId}`
     : `repos/${repo}/releases/tags/${encodeURIComponent(tag)}`;
   let j;
   try {
-    j = JSON.parse(gh(['api', endpoint]));
+    j = JSON.parse(ghFn(['api', endpoint]));
   } catch (e) {
-    // A draft created without a tag has tag_name "untagged-..."; users still type the
-    // version they meant. Fall back to matching a draft by name, and say which one matched.
+    // A draft created without a tag carries tag_name "untagged-...". The operator still
+    // types the version they meant, so the draft is findable by name — but a name is a
+    // label, not a coordinate. Never promote on a name match. Look up the draft only to
+    // explain why the requested tag was not found.
     if (releaseId || !tag) throw e;
-    const list = JSON.parse(gh(['api', `repos/${repo}/releases?per_page=100`]));
-    const drafts = list.filter((r) => r.draft === true);
-    const matches = drafts.filter((r) =>
-      r.tag_name === tag || r.name === tag ||
-      String(r.name || '').includes(tag) || String(r.tag_name || '').includes(tag));
-    if (matches.length !== 1) {
-      const seen = drafts.map((r) => `${r.id} tag_name=${r.tag_name} name=${JSON.stringify(r.name)} target=${r.target_commitish}`);
-      throw new Error(
-        `no unique draft matches ${tag} (matches=${matches.length}). Drafts: ${seen.join(' | ') || 'none'}`);
+    let list;
+    try {
+      list = JSON.parse(ghFn(['api', `repos/${repo}/releases?per_page=100`]));
+    } catch (listError) {
+      throw e; // the tag lookup failure is the relevant one
     }
-    j = matches[0];
-    console.error(`note: matched draft by name (id=${j.id} tag_name=${j.tag_name} name=${JSON.stringify(j.name)})`);
+    const drafts = Array.isArray(list) ? list.filter((r) => r && r.draft === true) : [];
+    // Accept only the tag coordinate itself. This also covers the case where the draft
+    // exists with the right tag but the tags endpoint does not return it.
+    const byTag = drafts.filter((r) => String(r.tag_name || '') === tag);
+    if (byTag.length === 1) {
+      j = byTag[0];
+    } else {
+      // Exact name equality only: no substring matching. A draft called v3.3.2 must
+      // never satisfy a request for v3.3.20.
+      const byName = drafts.filter((r) => String(r.name || '').trim() === tag);
+      if (byName.length > 0) {
+        const seen = byName
+          .map((r) => `id=${r.id} tag_name=${r.tag_name} name=${JSON.stringify(r.name)}`)
+          .join(' | ');
+        throw new GateError(
+          CODES.TAG_MISMATCH,
+          `draft tag does not match the requested tag; refusing to promote (requested=${tag}; ${seen})`
+        );
+      }
+      throw new GateError(
+        CODES.RELEASE_NOT_FOUND,
+        `no release or draft matches tag ${tag} (tag_name lookup failed; ${drafts.length} draft(s) listed)`
+      );
+    }
   }
   return { isDraft: j.draft === true, target: j.target_commitish || null, name: j.tag_name || j.name, tagName: j.tag_name || '', releaseId: j.id };
 }
@@ -150,14 +205,117 @@ function selfTest() {
     { name: 'non-draft fails', input: { isDraft: false, target: MAIN, mainSha: MAIN }, want: CODES.NOT_DRAFT },
   ];
   let fails = 0;
+  let total = 0;
   for (const c of cases) {
+    total += 1;
     const got = classify(c.input);
     const ok = got.ok === (c.want === CODES.OK) && got.code === c.want;
     if (!ok) fails += 1;
     console.log(`${ok ? 'PASS' : 'FAIL'} ${c.name} -> ${got.code}${got.ok ? '' : ' :: ' + got.detail}`);
   }
-  console.log(fails === 0 ? `SELF-TEST OK (${cases.length}/${cases.length})` : `SELF-TEST FAILED (${fails}/${cases.length})`);
+
+  // ── readRelease: a draft is matched by tag coordinate, never by name ──────────
+  const REPO = 'Lennonhaha/fibemate-tauri';
+  const tagEndpoint = `repos/${REPO}/releases/tags/v3.3.20`;
+  const listEndpoint = `repos/${REPO}/releases?per_page=100`;
+  const untaggedDraft = {
+    id: 458946642,
+    draft: true,
+    tag_name: 'untagged-3f2a9c',
+    name: 'v3.3.20',
+    target_commitish: MAIN,
+  };
+  const stub = (routes) => (args) => {
+    const entry = routes[args[1]];
+    if (!entry) throw new Error(`unexpected gh call: ${args[1]}`);
+    if (entry.status !== 200) throw new Error(`gh: HTTP ${entry.status}`);
+    return typeof entry.body === 'string' ? entry.body : JSON.stringify(entry.body);
+  };
+
+  const readCases = [
+    {
+      name: 'name matches but tag_name is untagged -> TAG_MISMATCH',
+      routes: { [tagEndpoint]: { status: 404 }, [listEndpoint]: { status: 200, body: [untaggedDraft] } },
+      want: CODES.TAG_MISMATCH,
+    },
+    {
+      name: 'another version is not a name match -> RELEASE_NOT_FOUND',
+      routes: {
+        [tagEndpoint]: { status: 404 },
+        [listEndpoint]: { status: 200, body: [{ ...untaggedDraft, name: 'v3.3.2' }] },
+      },
+      want: CODES.RELEASE_NOT_FOUND,
+    },
+    {
+      name: 'draft carrying the requested tag is accepted',
+      routes: {
+        [tagEndpoint]: { status: 404 },
+        [listEndpoint]: { status: 200, body: [{ ...untaggedDraft, tag_name: 'v3.3.20' }] },
+      },
+      want: CODES.OK,
+    },
+  ];
+  for (const c of readCases) {
+    total += 1;
+    let got = 'THREW';
+    let detail = '';
+    try {
+      const r = readRelease(REPO, { tag: 'v3.3.20' }, stub(c.routes));
+      got = r.tagName === 'v3.3.20' ? CODES.OK : 'WRONG_TAG';
+      detail = `tagName=${r.tagName}`;
+    } catch (e) {
+      got = (e && e.code) || 'THREW';
+      detail = e && e.message ? e.message : String(e);
+    }
+    const ok = got === c.want;
+    if (!ok) fails += 1;
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${c.name} -> ${got}${ok ? '' : ' :: ' + detail}`);
+  }
+
+  // ── CLI contract: exit code and message, end to end ──────────────────────────
+  const cliCases = [
+    {
+      name: 'CLI refuses an untagged draft (exit 1 + promote message)',
+      fixture: { [tagEndpoint]: { status: 404 }, [listEndpoint]: { status: 200, body: [untaggedDraft] } },
+      wantStatus: EXIT_GATE,
+      wantText: 'draft tag does not match the requested tag; refusing to promote',
+    },
+    {
+      name: 'CLI accepts an aligned draft (exit 0)',
+      fixture: {
+        [tagEndpoint]: { status: 200, body: { ...untaggedDraft, tag_name: 'v3.3.20' } },
+        [listEndpoint]: { status: 200, body: [] },
+      },
+      wantStatus: EXIT_OK,
+      wantText: CODES.OK,
+    },
+  ];
+  for (const c of cliCases) {
+    total += 1;
+    const res = runCliWithFixture(c.fixture, ['--tag', 'v3.3.20', '--repo', REPO, '--main-sha', MAIN]);
+    const ok = res.status === c.wantStatus && res.out.includes(c.wantText);
+    if (!ok) fails += 1;
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${c.name} -> exit ${res.status}`);
+    if (!ok) console.log(`  output: ${res.out.trim() || '(empty)'}`);
+  }
+
+  console.log(fails === 0
+    ? `SELF-TEST OK (${total}/${total})`
+    : `SELF-TEST FAILED (${fails}/${total})`);
   process.exit(fails === 0 ? EXIT_OK : EXIT_GATE);
+}
+
+function runCliWithFixture(fixture, args) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-draft-baseline-'));
+  const file = path.join(dir, 'fixture.json');
+  fs.writeFileSync(file, JSON.stringify(fixture), 'utf8');
+  try {
+    const env = { ...process.env, [FIXTURE_ENV]: file, GITHUB_OUTPUT: '' };
+    const res = spawnSync(process.execPath, [__filename, ...args], { encoding: 'utf8', env });
+    return { status: res.status, out: `${res.stdout || ''}${res.stderr || ''}` };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function parseArgs(argv) {
@@ -194,6 +352,10 @@ function main() {
     release = readRelease(args.repo, args);
     mainSha = resolveMain(args.repo, args.mainSha);
   } catch (e) {
+    if (e && e.exitCode === EXIT_GATE) {
+      console.error(`${e.code}: ${e.message}`);
+      process.exit(EXIT_GATE);
+    }
     console.error(`API ERROR: ${e.message}`);
     process.exit(EXIT_USAGE);
   }
@@ -224,4 +386,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { classify, CODES, isSha, shasMatch };
+module.exports = { classify, readRelease, CODES, GateError, isSha, shasMatch };
