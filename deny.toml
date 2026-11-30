@@ -5,8 +5,12 @@
 #
 # Policy (v1)
 # -----------
-# * Every *vulnerability* advisory fails the check. cargo-deny v2 dropped the ability to
-#   downgrade vulnerabilities, so this cannot be relaxed here — it is the gate.
+# * Every *vulnerability* advisory fails the check by default. cargo-deny v2 dropped the
+#   ability to downgrade a vulnerability to a warning, so the only lever is an explicit
+#   `ignore`, and an ignore is accepted only as an *evidence-backed unreachability proof*
+#   recorded below: it must name the consumer, the build configuration, and the reason no
+#   patched release exists, and it must carry a `review_by` date. An ignore without a proof
+#   is not allowed here -- the gate is still the gate.
 # * `unmaintained` / `unsound` advisories fail only when they affect a *direct* dependency of
 #   this workspace. Three transitive ones cannot be fixed from this repository:
 #
@@ -60,8 +64,35 @@
 # gate into permanent noise, while every vulnerability and every direct-dependency
 # unmaintained/unsound advisory still fails the build.
 
+# Evidence-driven exception (this is the only vulnerability ignore in the file)
+# ---------------------------------------------------------------------------
+# RUSTSEC-2026-0620 -- curve25519-dalek: scalar multiplication arithmetic bug in the
+# AVX-512 backend (published 2026-11-30).
+#
+# Unreachability proof, three parts:
+#   1. Consumer. The only crate in this tree that pulls curve25519-dalek is
+#      `x25519-dalek 2.0.1` (src-tauri/Cargo.toml, feature "static_secrets"). It performs
+#      x-only multiplication, and the advisory states explicitly that "x-only
+#      multiplication used in x25519-dalek is unaffected". No Edwards or Ristretto scalar
+#      multiplication is performed by this workspace.
+#   2. Build configuration. For 4.0.0-4.1.3 the affected path requires compiling with
+#      nightly so that the AVX-512 backend is selected at run time. Both build jobs in
+#      .github/workflows/release.yml use `toolchain: stable` (lines 126 and 213), so the
+#      AVX-512 backend is never compiled into the shipped binaries.
+#   3. No fixed release. The advisory covers 1.1.0 through 5.0.0 inclusive, so
+#      `cargo update` cannot move this tree out of range; the workaround is backend
+#      selection, which is already the case on stable.
+#
+# review_by: 2026-12-31
+#   Remove this ignore if a patched release appears -- `unused-ignored-advisory = "deny"`
+#   will then fail the check and force the deletion. Re-justify or drop it if either
+#   premise above changes: a consumer that does Edwards/Ristretto scalar multiplication,
+#   or any build that switches to nightly with AVX-512 enabled. Whoever introduces such a
+#   change owns removing this ignore in the same commit.
+
 [advisories]
 version = 2
 unmaintained = "workspace"
 unsound = "workspace"
 unused-ignored-advisory = "deny"
+ignore = ["RUSTSEC-2026-0620"]
