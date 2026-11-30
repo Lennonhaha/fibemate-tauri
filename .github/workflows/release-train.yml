@@ -7,8 +7,10 @@
 #     provenance are produced by the same path as a tag push;
 #   - a repository variable RELEASE_TRAIN_FROZEN=true blocks publication:
 #     nightly prereleases and stable promotion are skipped, while a stable
-#     candidate may still be built as a draft. A frozen publish job ends as
-#     `skipped` (grey), never as a failure.
+#     candidate is still built and created as a draft. release.yml enforces the
+#     same rule for direct dispatch and tag pushes: only draft=true may run
+#     while frozen. A frozen publish job ends as `skipped` (grey), never as a
+#     failure.
 #
 # What this workflow deliberately does not do:
 #   - no percentage rollout (5% / 50% / 100%) — that needs an updater,

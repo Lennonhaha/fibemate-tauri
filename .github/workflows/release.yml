@@ -113,7 +113,6 @@ jobs:
   release-check:
     permissions:
       id-token: write   # keyless cosign sign-blob（checksums）
-    if: ${{ vars.RELEASE_TRAIN_FROZEN != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -234,6 +233,10 @@ jobs:
 
   # ── 3) 签名 + provenance + 建 Release（资产在 Release 上，不是 artifact）──
   publish:
+    # Freeze policy: a frozen train may still build and create a draft, but it must
+    # not publish one. Only draft=true passes this gate; a dispatch or tag push that
+    # would publish is skipped (grey), never failed.
+    if: ${{ vars.RELEASE_TRAIN_FROZEN != 'true' || inputs.draft == true }}
     permissions:
       contents: write      # 创建 Release + 上传资产
       id-token: write      # keyless cosign sign-blob（installer/checksums）

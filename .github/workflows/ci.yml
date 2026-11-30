@@ -62,6 +62,12 @@ jobs:
       - name: Draft baseline gate self-test (#118)
         run: node scripts/check-draft-baseline.cjs --self-test
 
+      # A frozen train must still build a draft. Before this check, release-check
+      # consumed RELEASE_TRAIN_FROZEN, so the comment in release-train.yml was false.
+      - name: Release freeze contract (draft builds, publish blocked)
+        if: matrix.os == 'ubuntu-latest'
+        run: node scripts/check-release-freeze-contract.cjs --self-test
+
       - name: Rust format check
         working-directory: src-tauri
         run: cargo fmt --all -- --check
