@@ -257,7 +257,7 @@ function selfTest() {
   ];
   for (const c of readCases) {
     total += 1;
-    let got = 'THREW';
+    let got;
     let detail = '';
     try {
       const r = readRelease(REPO, { tag: 'v3.3.20' }, stub(c.routes));
