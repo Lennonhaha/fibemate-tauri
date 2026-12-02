@@ -21,6 +21,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # macOS is advisory: branch protection requires ubuntu/windows, not macOS.
+    # macos-latest has twice queued this job for 15 minutes and cancelled it
+    # before any step ran (runs 46479097633, 46482520611 on 2026-11-30). Keep
+    # the macOS signal, but do not let runner starvation turn the whole CI red.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
