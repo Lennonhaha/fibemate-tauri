@@ -124,8 +124,8 @@
     if (!invoke || !remember) return Promise.resolve(false);
     return invoke('device_identity_remember', { account: normalizeUsername(username), deviceId: remember })
       .then(() => true)
-      .catch((e) => {
-        if (typeof console !== 'undefined') console.warn('[device-id] could not persist identity:', e && e.message ? e.message : e);
+      .catch(() => {
+        if (typeof console !== 'undefined') console.warn('[device-id] could not persist identity');
         return false;
       });
   }
@@ -158,8 +158,8 @@
         });
         return restored;
       })
-      .catch((e) => {
-        if (typeof console !== 'undefined') console.warn('[device-id] hydrate failed:', e && e.message ? e.message : e);
+      .catch(() => {
+        if (typeof console !== 'undefined') console.warn('[device-id] hydrate failed');
         return 0;
       });
   }

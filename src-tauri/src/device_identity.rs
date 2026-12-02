@@ -69,7 +69,10 @@ fn write_store(path: &Path, store: &StoreFile) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn device_identity_get(app: tauri::AppHandle, account: String) -> Result<Option<String>, String> {
+pub fn device_identity_get(
+    app: tauri::AppHandle,
+    account: String,
+) -> Result<Option<String>, String> {
     let account = normalize_account(&account);
     if account.is_empty() {
         return Ok(None);
@@ -132,13 +135,20 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fk-device-id-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join(FILE_NAME);
-        let mut store = StoreFile { version: 1, accounts: BTreeMap::new() };
-        store
-            .accounts
-            .insert("009".to_string(), "495cb9f8-e06b-414d-9fe9-6e803c386318".to_string());
+        let mut store = StoreFile {
+            version: 1,
+            accounts: BTreeMap::new(),
+        };
+        store.accounts.insert(
+            "009".to_string(),
+            "495cb9f8-e06b-414d-9fe9-6e803c386318".to_string(),
+        );
         write_store(&path, &store).unwrap();
         let back = read_store(&path);
-        assert_eq!(back.accounts.get("009").unwrap(), "495cb9f8-e06b-414d-9fe9-6e803c386318");
+        assert_eq!(
+            back.accounts.get("009").unwrap(),
+            "495cb9f8-e06b-414d-9fe9-6e803c386318"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }
