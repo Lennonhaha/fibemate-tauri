@@ -26,7 +26,7 @@ Built on Tauri v2 (Rust backend + WebView frontend), designed for the quantum er
 ## 🛡️ Security Architecture
 
 > **[→ Security boundary: what crosses IPC and where keys live](SECURITY-BOUNDARY.md)** — three zones,
-> all 45 commands, the per-key custody table, and the eight things this boundary does **not** protect.
+> all 48 commands, the per-key custody table, and the eight things this boundary does **not** protect.
 
 > **[→ Protocol compatibility: why messages from 3.3.8 and earlier cannot be decrypted](SECURITY.md#protocol-compatibility-and-session-reset)**
 > — session divergence is permanent by design; the client rebuilds rather than reusing a desynced chain.
@@ -35,7 +35,7 @@ Built on Tauri v2 (Rust backend + WebView frontend), designed for the quantum er
 ┌──────────────────────────────────────────────────────────────┐
 │  WebView (JS)                    Rust Backend                │
 │  ┌─────────────┐  invoke()      ┌─────────────────────────┐ │
-│  │  UI layer   │ ─────────────▶ │ 45 Tauri commands        │ │
+│  │  UI layer   │ ─────────────▶ │ 48 Tauri commands        │ │
 │  │ keyId only  │                │ ┌─────────────────────┐ │ │
 │  │ ss_id only  │                │ │ X3DH (3-DH, X25519) │ │ │
 │  │ session_id  │                │ │ Double Ratchet      │ │ │
@@ -189,7 +189,7 @@ npx tauri build        # production binary
 ```bash
 cd src-tauri
 cargo test --release
-# Expected: 188 tests, 0 failures (182 lib + 6 integration)
+# Expected: 191 tests, 0 failures (185 lib + 6 integration)
 ```
 
 Coverage highlights (all real, verified 2026-09-02):
@@ -209,7 +209,7 @@ fibemate-tauri/
 ├── src/                          # Frontend (HTML/JS/CSS) — no key material
 ├── src-tauri/                    # Rust backend
 │   ├── src/
-│   │   ├── lib.rs                # App entry + 45 command registrations
+│   │   ├── lib.rs                # App entry + 48 command registrations
 │   │   ├── double_ratchet.rs     # Double Ratchet + X3DH + session encryption
 │   │   ├── key_store.rs          # AES-256-GCM + DPAPI encrypted storage
 │   │   ├── audit.rs              # Structured audit log
@@ -229,7 +229,7 @@ fibemate-tauri/
 └── package.json
 ```
 
-### Tauri Commands (45 registered, grouped by layer)
+### Tauri Commands (48 registered, grouped by layer)
 
 | Layer | Commands |
 |-------|----------|
