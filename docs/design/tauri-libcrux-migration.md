@@ -15,7 +15,7 @@ Tracking issue: `Lennonhaha/fibemate-tauri#76`. Sandbox evidence from `tmp/libcr
 
 ## 1. Why
 
-`rustpq 0.3` implements a **pre-final (October 2023 draft)** FIPS 203 for ML-KEM. Its KeyGen does not match final FIPS 203, which is why `src-tauri/src/pq/mlkem_kat.rs::acvp_mlkem768_keygen` is `#[ignore]`d today — the crate passes a draft-era vector and fails the final ACVP one. Everything else in the pipeline (encapsulation, decapsulation, hybrid handshake) is green, so the defect is invisible in normal operation and only appears when someone compares against final vectors or interoperates with a final implementation.
+`rustpq 0.3` implements a **pre-final (October 2023 draft)** FIPS 203 for ML-KEM. Its KeyGen does not match final FIPS 203, which is why `src-tauri/src/pq/mlkem_kat.rs::acvp_mlkem768_keygen` is `#[ignore]`d at the time of drafting — the crate passes a draft-era vector and fails the final ACVP one. Everything else in the pipeline (encapsulation, decapsulation, hybrid handshake) is green, so the defect is invisible in normal operation and only appears when someone compares against final vectors or interoperates with a final implementation.
 
 `libcrux-ml-kem 0.0.10` was tested in a sandbox and satisfies the exact requirement rustpq fails:
 
