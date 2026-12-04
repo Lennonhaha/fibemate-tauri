@@ -249,8 +249,8 @@ fibemate-tauri/
 
 | Property | Status |
 |----------|--------|
-| PQ key encapsulation | ⚠️ ML-KEM-768 — Encaps/Decaps match final FIPS 203; KeyGen is draft-era (see conformance note) |
-| PQ signatures | ⚠️ ML-DSA-65 — draft-era signatures, not final FIPS 204 conformant (see conformance note) |
+| PQ key encapsulation | ✅ ML-KEM-768 — KeyGen/Encaps/Decaps match final FIPS 203 (`acvp_mlkem768_*`, CI) |
+| PQ signatures | ✅ ML-DSA-65 — KeyGen/SigGen/SigVer match final FIPS 204, 3309-byte signatures (`acvp_mldsa65_*`, CI) |
 | Forward secrecy | ✅ Double Ratchet, per-message ratchet step |
 | Post-compromise security | ✅ ratchet self-healing |
 | Private keys never in JS | ✅ opaque handles only |
