@@ -20,15 +20,15 @@
 | 网络主动攻击者 | 篡改、重放、注入 | 密钥协商的认证性、棘轮重放保护、会话指纹 |
 | **服务端（半可信）** | 可读写数据库中继的消息与公开 bundle | 消息内容端到端加密；**但**服务端可影响 bundle 的新鲜度与分发（见 §4） |
 | 同机其它进程 / 用户 | 读取本地文件与内存 | 会话落盘加密 + DPAPI；前端 token 存于 localStorage（弱于原生凭据存储） |
-| WebView 内的 XSS | 在渲染层执行脚本 | CSP + `withGlobalTauri` 的 IPC 面；**注意**：CSP 仍含 `unsafe-inline` / `blob:` |
+| WebView 内的 XSS | 在渲染层执行脚本 | CSP + `withGlobalTauri` 的 IPC 面；`script-src 'self'`，`unsafe-inline` 仅在 `style-src`；`blob:` 只出现在 `img-src`/`media-src`/`worker-src` |
 
 ## 3. 攻击面与现状
 
 | 面 | 现状 |
 |---|---|
 | WebView2 渲染层 | 最薄弱环节，漏洞不在本项目控制内 |
-| IPC / Command Scope | 已收窄文件系统访问范围（待办：进一步收敛到 `$APPDATA`） |
-| CSP | 存在 `unsafe-inline` 与 `blob:`（因仍有内联脚本），待清理 |
+| IPC / Command Scope | 已收窄文件系统访问范围（`$APPDATA/**`，2026-12-06 复核已落地） |
+| CSP | `script-src 'self'`（无内联脚本）；`unsafe-inline` 只在 `style-src`，`blob:` 只用于 `img-src`/`media-src`/`worker-src` |
 | 开发工具 | 需确认**发布构建**中 devtools 已关闭 |
 | 服务端 bundle 分发 | 已修「陈旧 bundle」：新 hybrid 预钥生成后立即上传（PR #24） |
 | 协议协商 | 已修「协议分叉」：复用守卫增加协议校验 + 握手指纹（`TEST-PROTOCOL.md` §七） |

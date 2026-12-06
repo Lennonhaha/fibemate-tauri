@@ -23,10 +23,10 @@ plainly.
 
 ## 2. What crosses IPC
 
-45 commands are registered in `src-tauri/src/lib.rs:80-139`. The frontend references 42 of them,
-counting both direct `invoke('name')` calls and the `invoke()('name')` wrapper in
-`src/tauri-ratchet-bridge.js`. Three are registered and never referenced: `kem_list_keys`,
-`ik_generate`, `audit_approval`.
+48 commands are registered across `src-tauri/src` (excluding `*_tests.rs`). The frontend references 44 of
+them, counting both direct `invoke('name')` calls and the `invoke()('name')` wrapper in
+`src/tauri-ratchet-bridge.js`. Four are registered and never referenced: `kem_list_keys`,
+`ik_generate`, `audit_approval`, `device_identity_get`.
 
 | Group | Commands | Input from JS | Output to JS | Raw key bytes in payload |
 |---|---|---|---|---|
@@ -88,9 +88,10 @@ Two details worth stating because they are easy to get wrong:
    grants `fs:allow-read`/`allow-write`/`allow-exists` over `$APPDATA/**`, plus
    `clipboard-manager:allow-read-text`. It cannot decrypt the blobs without going through the
    commands, but it can copy them, and it can read whatever the user copies.
-4. **Every registered command is callable, including the destructive one.** 42 of the 45 are wired
-   into the frontend, `keystore_selfdestruct` among them; only `kem_list_keys`, `ik_generate` and
-   `audit_approval` are unreferenced. This is not a reduced surface: the WebView can reach all 45.
+4. **Every registered command is callable, including the destructive one.** 44 of the 48 are wired
+   into the frontend, `keystore_selfdestruct` among them; only `kem_list_keys`, `ik_generate`,
+   `audit_approval` and `device_identity_get` are unreferenced. This is not a reduced surface: the
+   WebView can reach all 48.
 5. **A second, older crypto generation still exists in the renderer.** `src/key-manager.js:156-162`
    creates WebCrypto keypairs and encrypts the private JWKs with a password;
    `src/modules/gm/*.js` still carries an SM2 path; `p2p_gm_keypair` was historically a plaintext
@@ -182,8 +183,8 @@ What the pin buys and what it does not:
 ## 8. Re-verifying the counts in this document
 
 ```bash
-grep -rn "#\[tauri::command\]" src-tauri/src | grep -v _tests | wc -l   # 45 registered
-grep -rhoE "invoke(\(\))?\('[a-z0-9_]+'" src | sort -u | wc -l  # 42 referenced by the frontend
+grep -rn "#\[tauri::command\]" src-tauri/src | grep -v _tests | wc -l   # 48 registered
+grep -rhoE "invoke(\(\))?\('[a-z0-9_]+'" src | sort -u | wc -l  # 44 referenced by the frontend
 grep -n '"devtools"' src-tauri/tauri.conf.json                # true
 grep -n "fs:allow-read\|clipboard-manager:allow-read-text" src-tauri/capabilities/default.json
 ```
