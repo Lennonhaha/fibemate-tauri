@@ -128,6 +128,16 @@ jobs:
           node scripts/check-csp-config.cjs --self-test
           node scripts/check-csp-config.cjs
 
+      # A release build must not ship a WebView console: the token lives in
+      # localStorage and every exposed command is reachable from it. The flag is
+      # the only thing that decides this for release builds, so assert it here
+      # rather than trusting a review of tauri.conf.json (issue #142).
+      - name: Assert devtools is off in the release window config
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node scripts/check-devtools-off.cjs --selftest
+          node scripts/check-devtools-off.cjs
+
       # The identicon check used to ask for ./constant-time.js, which does not
       # exist here; a try/catch turned that into null and the comparison fell
       # back to ===, so the timing-variable path was the one running. This test
