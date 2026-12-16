@@ -18,7 +18,7 @@
 | 未做侧信道实测（TVLA / 功耗 / 时序） | tauri 仓无 TVLA 产物；TVLA 台架在 `pqc-hw-bench`，覆盖对象是 FPGA 实现，不是本客户端 |
 | 内部证据有三类 | KAT 回归、协议降级不变式测试、2 个 fuzz target（详见 §6） |
 
-内部证据不升级为审计结论。任何对外材料引用本仓的安全结论时，必须同时带「未审计」四个字。
+内部证据不升级为审计结论。**对外统一口径：本项目为 unaudited；未经过第三方安全审计或渗透测试，不声称 audited 或 certified。** 任何对外材料引用本仓的安全结论时，必须同时带「未审计 / unaudited」。
 
 ## 2 资产与信任边界
 
@@ -69,7 +69,7 @@
 
 | 编号 | P | 缺口 | 现状与证据 | 关闭条件 |
 |---|---|---|---|---|
-| G1 | P0 | 发布产物的 devtools 属性未在构建流程里断言 | `tauri.conf.json:22` 为 `"devtools": true`，全仓仅此一处，无 `tauri.conf.prod.json`、无 CI 覆盖 | CI 对 release 产物断言 devtools 不可用，或配置拆分并在构建脚本里固定取值 |
+| G1 | — | 已关闭：发布产物的 devtools 已在构建流程中断言 | `src-tauri/tauri.conf.json:22` 为 `"devtools": false`；`scripts/check-devtools-off.cjs` 含正/负自测；`.github/workflows/ci.yml:138-139` 运行该检查；修复随 commit `80973c5` / `v3.3.21` 发布 | 已满足 |
 | G2 | P0 | 无第三方审计与渗透测试 | §1 | 交付一份审计报告，或对外永久标注「未审计」并写入销售话术 |
 | G3 | P1 | CSP 的 `connect-src` 允许 `ws://localhost:*` / `wss://localhost:*` | `tauri.conf.json` CSP 段 | 收紧到具体端口，或记录用途与风险评估 |
 | G4 | P1 | `withGlobalTauri: true` 把完整 Tauri API 挂到 `window` | `tauri.conf.json:11` | 改为按需导入，或记录 XSS 放大面的评估结论 |

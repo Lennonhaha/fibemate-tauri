@@ -3,6 +3,8 @@
 **End-to-end encrypted messaging with NIST-standard post-quantum cryptography.**
 Built on Tauri v2 (Rust backend + WebView frontend), designed for the quantum era.
 
+> **Security status: unaudited.** No third-party security audit or penetration test has been completed. Do not describe this project as audited or certified. See [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) §1 for the boundary.
+
 [![Rust](https://img.shields.io/badge/rust-1.85+-orange)]()
 [![CI](https://img.shields.io/github/actions/workflow/status/Lennonhaha/fibemate-tauri/ci.yml?label=CI)]()
 [![PQ](https://img.shields.io/badge/PQC-ML--KEM--768%20%7C%20ML--DSA--65-blue)]()
@@ -310,7 +312,7 @@ fibemate-tauri/
 - [ ] Session-level PQ ratchet (ML-KEM inside ratchet, PQXDH Level 3) — P2
 - [ ] P2P WebRTC with PQ key exchange
 - [ ] Mobile (Tauri Mobile)
-- [ ] Formal security audit
+- [ ] Third-party security audit — **not completed (unaudited; see the security status notice at the top)**
 - [ ] Invite an external security review (independent reviewer for review sign-off) — see `SECURITY.md` › Code Review Status
 - [ ] FIPS 140-3 validation
 
