@@ -121,7 +121,8 @@ jobs:
       # ignored, so the policy needs an explicit opt-out for that one directive
       # or every inline style in the app is blocked silently (issue #53).
       # scripts/check-csp-config.cjs asserts the pair, plus that scripts stay
-      # locked down and the IPC host stays allowed.
+      # locked down, the IPC host stays allowed, and production has no loopback
+      # WebSocket allowance (#144).
       - name: Assert the production CSP keeps inline styles working
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -137,6 +138,16 @@ jobs:
         run: |
           node scripts/check-devtools-off.cjs --selftest
           node scripts/check-devtools-off.cjs
+
+      # #145: withGlobalTauri exposes the full IPC surface to any script that
+      # runs in the page. The frontend is unbundled, so this change documents
+      # the blast radius and gates the registered command inventory instead of
+      # pretending a config flip would remove the underlying IPC path.
+      - name: Assert global Tauri surface is assessed (#145)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          node scripts/check-global-tauri-surface.cjs --self-test
+          node scripts/check-global-tauri-surface.cjs
 
       # The identicon check used to ask for ./constant-time.js, which does not
       # exist here; a try/catch turned that into null and the comparison fell

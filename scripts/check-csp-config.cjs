@@ -38,6 +38,11 @@ const confPath = path.resolve(confArg ? confArg.slice('--conf='.length) : path.j
 // first version of this gate, correctly: it is the same bug class the gate exists
 // to prevent, one level up.
 const has = (list, value) => list.some((item) => item === value);
+const sameSet = (a, b) => {
+  const left = [...new Set(a)].sort();
+  const right = [...new Set(b)].sort();
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+};
 
 function directives(csp) {
   const map = {};
@@ -95,6 +100,56 @@ function runChecks(raw) {
   const connect = d['connect-src'] || [];
   add(has(connect, 'ipc:'), 'connect-src allows the ipc: scheme', connect.join(' '));
   add(has(connect, 'http://ipc.localhost'), 'connect-src allows http://ipc.localhost', connect.join(' '));
+  add(has(connect, 'https://fibemate.net'), 'connect-src allows the production HTTPS API', connect.join(' '));
+  add(has(connect, 'wss://fibemate.net'), 'connect-src allows the production WebSocket', connect.join(' '));
+
+  // #144: production must not carry a loopback WebSocket allowance. The IPC
+  // endpoint is the one legitimate localhost token, so exclude it explicitly.
+  const loopback = connect.filter(
+    (token) => token !== 'http://ipc.localhost' && /^(?:wss?|https?):\/\/(?:localhost|127\.0\.0\.1)(?::|\/|$)/.test(token),
+  );
+  add(loopback.length === 0, 'connect-src has no localhost/loopback origin', loopback.join(' ') || 'none');
+
+  // Tauri 2.12.3 manager/mod.rs csp(): in dev, `dev_csp.or(csp)` is used, so
+  // an absent devCsp means the production policy also applies to `tauri dev`.
+  // This app needs loopback for the local backend, hence an explicit devCsp.
+  // The gate compares the two policies so a dev-only exception cannot leak
+  // into production and the shared directives cannot drift apart.
+  const devRaw = security.devCsp;
+  add(typeof devRaw === 'string', 'devCsp is a single policy string', `got ${typeof devRaw}`);
+  if (typeof devRaw === 'string') {
+    const dd = directives(devRaw);
+    for (const directive of new Set([...Object.keys(d), ...Object.keys(dd)])) {
+      if (directive === 'connect-src') continue;
+      add(
+        sameSet(d[directive] || [], dd[directive] || []),
+        `devCsp ${directive} matches production`,
+        `${(d[directive] || []).join(' ')} vs ${(dd[directive] || []).join(' ')}`,
+      );
+    }
+
+    const devConnect = dd['connect-src'] || [];
+    for (const token of connect) {
+      add(has(devConnect, token), `devCsp keeps production connect token ${token}`, devConnect.join(' '));
+    }
+    const expectedDev = [
+      'ws://localhost:*',
+      'wss://localhost:*',
+      'ws://127.0.0.1:*',
+      'wss://127.0.0.1:*',
+      'http://localhost:*',
+      'http://127.0.0.1:*',
+    ];
+    for (const token of expectedDev) {
+      add(has(devConnect, token), `devCsp allows ${token}`, devConnect.join(' '));
+    }
+    const unexpected = devConnect.filter((token) => !has(connect, token) && !has(expectedDev, token));
+    add(
+      unexpected.length === 0,
+      'devCsp adds no undocumented connect origins',
+      unexpected.join(' ') || 'none',
+    );
+  }
 
   for (const [directive, source] of [['object-src', "'none'"], ['frame-src', "'none'"], ['base-uri', "'self'"]]) {
     const list = d[directive] || [];
@@ -133,6 +188,14 @@ function main() {
       // Substring matching would accept this: 'http://ipc.localhost' is contained in
       // 'http://ipc.localhost.attacker.test'. Exact token matching must reject it.
       ['M9 the IPC host is swapped for a lookalike domain', () => mutateJson((s) => { s.csp = s.csp.replace('http://ipc.localhost', 'http://ipc.localhost.attacker.test'); })],
+      ['M10 a localhost WebSocket wildcard is reintroduced', () => mutateJson((s) => { s.csp = s.csp.replace('wss://fibemate.net;', 'wss://fibemate.net ws://localhost:*;'); })],
+      ['M11 a loopback WSS wildcard is reintroduced', () => mutateJson((s) => { s.csp = s.csp.replace('wss://fibemate.net;', 'wss://fibemate.net wss://127.0.0.1:*;'); })],
+      ['M12 a concrete localhost HTTP origin is reintroduced', () => mutateJson((s) => { s.csp = s.csp.replace('wss://fibemate.net;', 'wss://fibemate.net http://localhost:8080;'); })],
+      ['M13 the production WebSocket origin is dropped', () => mutateJson((s) => { s.csp = s.csp.replace(' wss://fibemate.net;', ';'); })],
+      ['M14 the devCsp is dropped (dev silently inherits production)', () => mutateJson((s) => { delete s.devCsp; })],
+      ['M15 the devCsp is a copy of production (no loopback)', () => mutateJson((s) => { s.devCsp = s.csp; })],
+      ['M16 the devCsp adds an undocumented remote origin', () => mutateJson((s) => { s.devCsp = s.devCsp.replace('http://127.0.0.1:*;', 'http://127.0.0.1:* https://evil.example;'); })],
+      ['M17 the devCsp weakens script-src', () => mutateJson((s) => { s.devCsp = s.devCsp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"); })],
     ];
 
     console.log(`=== self-test against ${mutations.length} mutations ===`);

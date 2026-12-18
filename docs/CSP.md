@@ -47,6 +47,37 @@ If the app is ever refactored to ship no inline `style` attributes, the opt-out
 can be dropped and the nonce restored. Until then, removing either half of the
 pair silently breaks styling again.
 
+## Loopback WebSocket (issue #144)
+
+The production policy used to allow `ws://localhost:*`, `wss://localhost:*`,
+`ws://127.0.0.1:*`, and `wss://127.0.0.1:*`. All four are removed from `csp`.
+Production traffic uses `https://fibemate.net` and `wss://fibemate.net`;
+`get_ws_url` defaults to `wss://fibemate.net/ws`.
+
+Tauri's config selects `devCsp` when dev, and `manager/mod.rs csp()` falls back
+to `csp` when `devCsp` is absent (`tauri-codegen-2.7.3/src/context.rs`,
+`tauri-2.12.3/src/manager/mod.rs:361`). This app talks to a local backend in
+dev, so `devCsp` explicitly adds the loopback HTTP/WS origins. The production
+`csp` stays strict.
+
+Observed in this repository on 2026-12-18: `tauri dev` served
+`http://127.0.0.1:1430/` with **no** `Content-Security-Policy` response
+header and **no** CSP `<meta>` tag; an injected inline script executed. In
+other words, the current static-`frontendDist` dev server is effectively
+unpoliced, so the dev WebSocket succeeds regardless of `devCsp`. The
+`devCsp` above is defense-in-depth for a dev server that does apply it, not
+the reason the dev WebSocket works today. Production is different: the release
+build served `http://tauri.localhost/main.html` with the strict `csp` header,
+blocked inline script, and blocked `ws://localhost:3001`.
+
+The only permitted `localhost` token in the production `csp` is
+`http://ipc.localhost`, which is Tauri's IPC endpoint.
+`scripts/check-csp-config.cjs` rejects any other production loopback origin,
+including concrete ports, so a future change cannot silently reintroduce the
+wildcard. It also compares `devCsp` with `csp`: every non-`connect-src`
+directive must match, and the dev-only extras must be the documented loopback
+set.
+
 ## Guards
 
 `scripts/check-csp-config.cjs` asserts the coupling (run in CI):
@@ -56,11 +87,16 @@ pair silently breaks styling again.
 - Tauri still rewrites `script-src` (opt-out is not `true`, not a list with
   `script-src`)
 - `script-src` has neither `'unsafe-inline'` nor `'unsafe-eval'`
-- `connect-src` allows `ipc:` and `http://ipc.localhost`
+- `connect-src` allows `ipc:`, `http://ipc.localhost`, `https://fibemate.net`,
+  and `wss://fibemate.net`
+- `connect-src` has no loopback origin other than `http://ipc.localhost`
+- `devCsp` exists and keeps every production `connect-src` token
+- `devCsp` adds only the documented loopback HTTP/WS tokens; its other
+  directives match production
 - `object-src`/`frame-src` are `'none'`, `base-uri` is `'self'`, `default-src`
   is `'self'`
 
-`--self-test` runs eight mutations of the config and requires every one to turn
+`--self-test` runs 17 mutations of the config and requires every one to turn
 the gate red.
 
 ## Not covered
@@ -69,13 +105,15 @@ the gate red.
 `http://localhost:8081/status`, which the policy does not allow. Whether those
 endpoints are expected on a user machine is still undetermined (issue #53), so
 they are deliberately left blocked: a refused poll is the correct default for an
-endpoint that may not be ours.
+endpoint that may not be ours. The #144 gate also rejects those concrete
+origins, so they cannot be added back as a one-off without changing the test.
 
 ## Verifying by hand
 
-`tauri dev` cannot verify any of this: the policy is applied to responses on the
-embedded asset protocol, and the dev server bypasses it. Use a production build
-and watch `securitypolicyviolation` events from the page:
+`tauri dev` currently sends no CSP in this repository, so it does not verify
+the production `csp`. Use a production build to check the production policy;
+`tauri dev` only checks that the local WebSocket still connects. Watch
+`securitypolicyviolation` events from the page:
 
 ```js
 document.addEventListener('securitypolicyviolation', (e) =>

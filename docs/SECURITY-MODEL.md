@@ -71,8 +71,8 @@
 |---|---|---|---|---|
 | G1 | — | 已关闭：发布产物的 devtools 已在构建流程中断言 | `src-tauri/tauri.conf.json:22` 为 `"devtools": false`；`scripts/check-devtools-off.cjs` 含正/负自测；`.github/workflows/ci.yml:138-139` 运行该检查；修复随 commit `80973c5` / `v3.3.21` 发布 | 已满足 |
 | G2 | P0 | 无第三方审计与渗透测试 | §1 | 交付一份审计报告，或对外永久标注「未审计」并写入销售话术 |
-| G3 | P1 | CSP 的 `connect-src` 允许 `ws://localhost:*` / `wss://localhost:*` | `tauri.conf.json` CSP 段 | 收紧到具体端口，或记录用途与风险评估 |
-| G4 | P1 | `withGlobalTauri: true` 把完整 Tauri API 挂到 `window` | `tauri.conf.json:11` | 改为按需导入，或记录 XSS 放大面的评估结论 |
+| G3 | — | 已关闭（#144）：生产 CSP 不再允许 loopback WebSocket，仅保留 `http://ipc.localhost`；dev 用独立 `devCsp` 保留本地后端回环 | `tauri.conf.json` 的 `csp`/`devCsp`；`scripts/check-csp-config.cjs` 17 个变异自测；`.github/workflows/ci.yml` | 已满足 |
+| G4 | — | 已关闭（#145，评估路径）：`withGlobalTauri` 仍为 true，逐条评估 + 命令面 gate；按需导入迁移另立 | `docs/TAURI-GLOBAL-XSS-BLAST-RADIUS.md`；`scripts/check-global-tauri-surface.cjs`；`.github/workflows/ci.yml` | 已满足（风险接受，不等于 XSS-safe） |
 | G5 | P1 | fuzz 只覆盖 2 个解析入口 | `fuzz/fuzz_targets/` 仅 `envelope_parse`、`hybrid_init_parse` | 补 ratchet 状态机、`sm2_import` 输入、密钥加载失败路径 |
 | G6 | P1 | 密钥擦除只有代码存在，无内存转储验证 | `zeroize` 27 处 | 一次转储实测：运算后扫描进程内存，确认无密钥残留 |
 | G7 | P2 | 渲染层 JS 明文与 `localStorage` 中的 `fk_token` | `THREAT_MODEL.md` §1 | 迁移到原生凭据存储，或记录接受该风险的理由 |
