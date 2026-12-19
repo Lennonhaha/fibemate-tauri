@@ -167,13 +167,31 @@ touching the long-term identity.
 
 ---
 
+## Platform support
+
+**The shipped artifact is Windows-only.** `src-tauri/tauri.conf.json` sets
+`bundle.targets = "nsis"` and the release workflow builds the bundle on
+`windows-latest`. In practice:
+
+- **Windows 10+ (x64):** the only platform with a published installer.
+- **macOS / Linux:** no installer, no signing, no CI packaging job, no support.
+  The Rust core may compile on those targets, but nothing is built, tested as a
+  bundle, or shipped there, so a successful `cargo build` is not a support
+  statement.
+- **"Cross-platform" describes the design, not the artifact.** The crypto core is
+  platform-independent by construction, which is why the same code *could* be
+  ported; it is not evidence that a macOS or Linux build exists today.
+
+There is no date for macOS or Linux packaging. If that changes, it will be
+announced in the release notes - not inferred from the source tree.
+
 ## 🚀 Quick Start
 
 ### Prerequisites
 
 - Rust 1.85+
 - Node.js 18+
-- Windows 10+ (macOS/Linux support planned)
+- Windows 10 or later (x64). **The shipped artifact is Windows-only** - see [Platform support](#platform-support).
 
 ### Build & Run
 
