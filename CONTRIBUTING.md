@@ -8,7 +8,7 @@ Thank you for your interest in contributing! This is a research project explorin
 
 - Rust 1.85+ (2024 edition)
 - Node.js 18+
-- Windows 10+ (macOS/Linux support planned)
+- Windows 10 or later (x64). The shipped artifact is Windows-only; building or using it on macOS/Linux is unsupported (see README "Platform support").
 
 ### Development Setup
 
@@ -44,7 +44,7 @@ We welcome contributions in these areas (see Roadmap in README):
 - Double Ratchet full Rust implementation (remove JS bridge)
 - ML-DSA-65 signing commands
 - P2P WebRTC transport with PQ key exchange
-- macOS/Linux support
+- macOS/Linux support (not started: there is no installer, signing or CI packaging for either today)
 - Mobile (Tauri Mobile / Capacitor)
 
 ### Pull Requests
