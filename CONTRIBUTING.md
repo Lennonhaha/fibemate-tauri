@@ -56,6 +56,25 @@ We welcome contributions in these areas (see Roadmap in README):
 5. Commit with conventional commits: `feat:`, `fix:`, `docs:`, `test:`
 6. Open a PR with a clear description
 
+### Developer Certificate of Origin (DCO)
+
+Every commit in a pull request must carry a `Signed-off-by:` trailer whose
+email matches either the commit author (`%ae`) or the committer (`%ce`).
+Sign off with `git commit -s`.
+
+Set your author identity so the trailer and author agree:
+
+```bash
+git config user.email research@fibemate.net
+```
+
+GitHub sets the committer to `noreply@github.com` on squash merges; a sign-off
+that matches the author is accepted. Run the gate locally with:
+
+```bash
+bash scripts/check-dco.sh --self-test
+```
+
 ### Code Style
 
 **Rust:**
