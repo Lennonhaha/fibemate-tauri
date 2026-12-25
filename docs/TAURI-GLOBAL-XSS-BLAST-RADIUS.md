@@ -65,8 +65,8 @@ The frontend references 44 of them. The table is the blast radius in groups.
 - `core:default`
 - `dialog:default`, `dialog:allow-open`, `dialog:allow-save`
 - `fs:default`, plus read/write/exists/mkdir scoped to `$APPDATA/**`
-- `clipboard-manager:default`, `clipboard-manager:allow-read-text`,
-  `clipboard-manager:allow-write-text`
+- `clipboard-manager:default`, `clipboard-manager:allow-write-text` (write-only;
+  `allow-read-text` is not granted)
 
 The app's own 48 commands are registered in `invoke_handler`; they are not
 individually ACL-gated by this capability file. The capability file narrows the
@@ -79,7 +79,8 @@ An XSS can therefore:
 - call the app commands above, including `dr_decrypt`, `sm2_decrypt`,
   `dr_get_send_key`, and `keystore_selfdestruct`;
 - use the dialog/fs plugins within the `$APPDATA/**` scope;
-- read the clipboard (`clipboard-manager:allow-read-text`);
+- use the plugin clipboard surface to write only; `clipboard-manager:allow-read-text`
+  is not granted;
 - attempt network exfiltration. `connect-src` is restricted to
   `https://fibemate.net` and `wss://fibemate.net`, but `img-src` currently
   allows any `https:` image origin, which is a separate exfiltration channel
