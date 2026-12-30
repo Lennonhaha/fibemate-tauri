@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 # Verify that every commit in a range carries a Signed-off-by trailer whose
-# email matches the commit author or committer (internal same-identity rule).
+# email matches the commit author or committer (internal same-identity rule),
+# with an exception for Dependabot's standard noreply author and support sign-off.
 set -euo pipefail
+
+is_dependabot_author() {
+  [[ "$1" =~ ^([0-9]+\+)?dependabot\[bot\]@users\.noreply\.github\.com$ ]]
+}
 
 check_commit() {
   local commit="$1"
@@ -24,6 +29,8 @@ check_commit() {
       continue
     fi
     if [ "$email" = "$author" ] || [ "$email" = "$committer" ]; then
+      ok=1
+    elif [ "$email" = "support@github.com" ] && is_dependabot_author "$author"; then
       ok=1
     else
       echo "❌ Commit ${commit:0:12} sign-off <$email> does not match author <$author> or committer <$committer>"
@@ -73,17 +80,21 @@ self_test() {
   cd "$tmp"
 
   run_case() {
-    local name="$1" expect="$2" author="$3" committer="$4" trailer="${5:-}"
-    local cur status
+    local name="$1" expect="$2" author="$3" committer="$4" trailer="${5:-}" extra_trailer="${6:-}"
+    local cur status trailer_block=""
+    local commit_args=(-m "$name")
     if [ -n "$trailer" ]; then
-      GIT_AUTHOR_NAME="DCO Self Test" GIT_AUTHOR_EMAIL="$author" \
-      GIT_COMMITTER_NAME="DCO Self Test" GIT_COMMITTER_EMAIL="$committer" \
-      git -c commit.gpgsign=false commit -q --allow-empty -m "$name" -m "Signed-off-by: $trailer"
-    else
-      GIT_AUTHOR_NAME="DCO Self Test" GIT_AUTHOR_EMAIL="$author" \
-      GIT_COMMITTER_NAME="DCO Self Test" GIT_COMMITTER_EMAIL="$committer" \
-      git -c commit.gpgsign=false commit -q --allow-empty -m "$name"
+      trailer_block="Signed-off-by: $trailer"
     fi
+    if [ -n "$extra_trailer" ]; then
+      trailer_block+=$'\n'"Signed-off-by: $extra_trailer"
+    fi
+    if [ -n "$trailer_block" ]; then
+      commit_args+=(-m "$trailer_block")
+    fi
+    GIT_AUTHOR_NAME="DCO Self Test" GIT_AUTHOR_EMAIL="$author" \
+    GIT_COMMITTER_NAME="DCO Self Test" GIT_COMMITTER_EMAIL="$committer" \
+    git -c commit.gpgsign=false commit -q --allow-empty "${commit_args[@]}"
     cur=$(git rev-parse HEAD)
     if check_range "$prev" "$cur" >/dev/null 2>&1; then status=0; else status=1; fi
     prev=$cur
@@ -102,6 +113,12 @@ self_test() {
   run_case "sign-off email differs from author and committer" 1 "qq@example.com" "noreply@github.com" "Test <research@example.com>"
   run_case "missing sign-off" 1 "author@example.com" "noreply@github.com" ""
   run_case "malformed sign-off email" 1 "author@example.com" "noreply@github.com" "Test"
+  run_case "dependabot standard sign-off" 0 "49699333+dependabot[bot]@users.noreply.github.com" "maintainer@example.com" "dependabot[bot] <support@github.com>"
+  run_case "dependabot alternate numeric id sign-off" 0 "12345678+dependabot[bot]@users.noreply.github.com" "maintainer@example.com" "dependabot[bot] <support@github.com>"
+  run_case "support sign-off with human author" 1 "author@example.com" "maintainer@example.com" "dependabot[bot] <support@github.com>"
+  run_case "dependabot author with non-support sign-off" 1 "49699333+dependabot[bot]@users.noreply.github.com" "maintainer@example.com" "dependabot[bot] <other@example.com>"
+  run_case "multiple sign-offs with one mismatch" 1 "987654321+dependabot[bot]@users.noreply.github.com" "maintainer@example.com" "dependabot[bot] <support@github.com>" "Mismatch <mismatch@example.com>"
+  run_case "dependabot author with maintainer committer sign-off" 0 "49699333+dependabot[bot]@users.noreply.github.com" "maintainer@example.com" "Maintainer <maintainer@example.com>"
   cd - >/dev/null || true
   rm -rf "$tmp"
   trap - EXIT
