@@ -1,0 +1,92 @@
+# FIBEMATE desktop (tauri) macOS advisory coverage -- deliberately not part of
+# the CI badge or the required checks.
+#
+# macos-latest used to sit in the ci.yml test matrix with
+# `continue-on-error: ${{ matrix.os == 'macos-latest' }}`. That made it
+# advisory for merge purposes, but not for the run conclusion: a job that ends
+# `cancelled` still fails its run, and no step ever runs (steps=0), so nothing
+# inside the job can turn it green. GitHub-hosted macOS runners twice queued
+# this job for 15 minutes and cancelled it before any step ran (runs
+# 46479097633, 46482520611 on 2026-11-30).
+#
+# Splitting it out of ci.yml follows the main repo pattern (fibemate
+# .github/workflows/ci-macos-advisory.yml): the macOS signal is still
+# published here, but an unassignable runner no longer speaks for the blocking
+# suite. Per-push and per-PR triggers are gone for the same reason -- only the
+# trigger frequency is fixable, so this runs once a day plus workflow_dispatch,
+# with per-ref serialisation.
+
+name: ci-macos-advisory
+
+# Least-privilege: the tests only read the repo.
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-macos-advisory-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-macos-advisory:
+    name: Build & Test (macos-latest, advisory)
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 18
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # The v3.3.15 build shipped a 2FA setup button that threw on first click and a
+      # conversation list that never showed the unread badge. Both are static JS bugs
+      # that no Rust test can see and that a human only finds after installing a build.
+      - name: Client DOM smoke (2FA setup, conversation badge)
+        run: node scripts/test-client-dom.cjs
+
+      # SECURITY-BOUNDARY.md §9.2: these tests fail against the pre-fix adapter.
+      - name: Protocol downgrade invariants (§9.2)
+        run: node scripts/test-downgrade-invariants.cjs
+
+      # #118: the promote gate must refuse a stale draft, so its own decision table is
+      # tested rather than only at promotion time.
+      - name: Draft baseline gate self-test (#118)
+        run: node scripts/check-draft-baseline.cjs --self-test
+
+      - name: Rust format check
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      - name: Rust tests (PQC crypto backend)
+        working-directory: src-tauri
+        run: cargo test --all-features
+
+      # Named gate so a KEM regression cannot hide inside the full test list:
+      # these are the final FIPS 203 ACVP vectors (keyGen + encapDecap). The
+      # retired draft-era vectors are gone on purpose — the engine is final now,
+      # and matching a draft vector would be the wrong kind of green.
+      - name: FIPS 203 KAT gate (ML-KEM-768, final ACVP vectors)
+        working-directory: src-tauri
+        run: cargo test --lib pq::mlkem_kat
+
+      - name: PQ availability reflects the real engine
+        run: |
+          node scripts/test-pq-availability.cjs

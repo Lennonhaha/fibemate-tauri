@@ -19,13 +19,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # macOS is advisory: branch protection requires ubuntu/windows, not macOS.
-    # macos-latest has twice queued this job for 15 minutes and cancelled it
-    # before any step ran (runs 46479097633, 46482520611 on 2026-11-30). Keep
-    # the macOS signal, but do not let runner starvation turn the whole CI red.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # macOS is advisory and lives in ci-macos-advisory.yml (daily schedule +
+    # workflow_dispatch, continue-on-error: true). A job cancelled while queued
+    # still fails its run even with continue-on-error, and macos-latest twice
+    # queued this job for 15 minutes and cancelled it before any step ran (runs
+    # 46479097633, 46482520611 on 2026-11-30). Branch protection requires
+    # ubuntu/windows only.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
