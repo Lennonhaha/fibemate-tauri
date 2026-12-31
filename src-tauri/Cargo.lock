@@ -1133,7 +1133,7 @@ name = "fibemate"
 version = "3.3.21"
 dependencies = [
  "aes-gcm",
- "base64 0.22.1",
+ "base64 0.23.1",
  "criterion",
  "hex",
  "hkdf",
