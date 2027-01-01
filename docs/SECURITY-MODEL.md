@@ -75,7 +75,7 @@
 | G4 | — | 已关闭（#145，评估路径）：`withGlobalTauri` 仍为 true，逐条评估 + 命令面 gate；按需导入迁移另立 | `docs/TAURI-GLOBAL-XSS-BLAST-RADIUS.md`；`scripts/check-global-tauri-surface.cjs`；`.github/workflows/ci.yml` | 已满足（风险接受，不等于 XSS-safe） |
 | G5 | P1 | fuzz 只覆盖 2 个解析入口 | `fuzz/fuzz_targets/` 仅 `envelope_parse`、`hybrid_init_parse` | 补 ratchet 状态机、`sm2_import` 输入、密钥加载失败路径 |
 | G6 | P1 | 密钥擦除只有代码存在，无内存转储验证 | `zeroize` 27 处 | 一次转储实测：运算后扫描进程内存，确认无密钥残留 |
-| G7 | P2 | 渲染层 JS 明文与 `localStorage` 中的 `fk_token` | `THREAT_MODEL.md` §1 | 迁移到原生凭据存储，或记录接受该风险的理由 |
+| G7 | — | 已关闭（#148，例外路径）：`fk_token` 仍存于渲染层 `localStorage`，不迁移原生凭据存储；仅用于 API/WebSocket 鉴权，不解密历史消息 | [`docs/security/G7-fk-token-exception.md`](security/G7-fk-token-exception.md)（owner `@Lennonhaha`，review date 2027-04-02）；补偿控制：`script-src 'self'`、`withGlobalTauri` 攻击面评估（#145）、`freezePrototype: true`、登出清理 `src/logout-cleanup.js` | 已满足（风险接受，不等于已修复或 XSS-safe） |
 | G8 | P2 | 剪贴板读取权限对密钥粘贴面的影响未评估 | `capabilities/default.json:28` | 出评估结论，或收窄为仅写 |
 | G9 | P1 | 关闭了框架对 `style-src` 的 CSP 改写，样式必须依赖 `unsafe-inline` | `tauri.conf.json:32` `dangerousDisableAssetCspModification: ["style-src"]` | 说明为何必须关闭；把内联样式降到可控集合，恢复框架改写 |
 | G10 | P2 | 分发包只有 Windows（`bundle.targets = "nsis"`），无 Linux 产物 | `tauri.conf.json:39` | 若要出跨平台基线，先建立 Linux 打包链与签名 |
