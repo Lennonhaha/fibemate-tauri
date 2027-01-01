@@ -1,12 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-only
 const { T, sleep } = require('./drv.js');
 const fs = require('fs');
+const net = require('net');
 
 const CONV = '97e0b20a-3e4a-4dd7-9eb2-71f8edc842ef';
 const A = { port: 9222, tag: 'A(009@1430)', uid: 'eb980664-5ee0-4f83-bd26-1abd8d61afa3', peer: '10ae1ef0-bf0f-4094-83da-acdb6036b8ff', name: '007' };
 const B = { port: 9223, tag: 'B(007@1431)', uid: '10ae1ef0-bf0f-4094-83da-acdb6036b8ff', peer: 'eb980664-5ee0-4f83-bd26-1abd8d61afa3', name: '009' };
 const SHOTDIR = require('path').join(__dirname, 'shots');
 try { fs.mkdirSync(SHOTDIR, { recursive: true }); } catch (e) {}
+
+function preflightPort(port, timeoutMs = 3000) {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ host: '127.0.0.1', port });
+    let settled = false;
+    const finish = err => {
+      if (settled) return;
+      settled = true;
+      sock.destroy();
+      if (!err) { resolve(); return; }
+      const reason = (err && (err.code || err.message)) || 'unknown error';
+      reject(new Error(
+        `CDP port 127.0.0.1:${port} is not reachable (${reason}). ` +
+        'Start Tauri with remote debugging first ' +
+        `(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=${port}").`
+      ));
+    };
+    sock.setTimeout(timeoutMs, () => finish({ code: 'ETIMEDOUT' }));
+    sock.once('connect', () => finish());
+    sock.once('error', finish);
+  });
+}
 
 const SET = X => `STATE.currentPeerId=${JSON.stringify(X.peer)};STATE.currentPeerName=${JSON.stringify(X.name)};STATE.currentConversationId=${JSON.stringify(CONV)};`;
 const SEND_TEXT = (X, txt) => `(async()=>{ ${SET(X)} const i=document.getElementById('messageInput'); i.value=${JSON.stringify(txt)}; await sendMessage(); return 'ok'; })()`;
@@ -77,7 +100,9 @@ const waitRecv = async (x, want, setPeer = '', ms = 25000) => {
 };
 
 (async () => {
+  await preflightPort(A.port);
   const a = await new T(A.port, A.tag).connect();
+  await preflightPort(B.port);
   const b = await new T(B.port, B.tag).connect();
   console.log('connected:', a.url, b.url);
 
